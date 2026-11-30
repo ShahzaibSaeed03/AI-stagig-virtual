@@ -1,0 +1,382 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  USER
+  ADMIN
+}
+
+enum RoomType {
+  LIVING_ROOM
+  BEDROOM
+  KITCHEN
+  DINING_ROOM
+  BATHROOM
+  OFFICE
+  STUDIO_APARTMENT
+  EMPTY_PROPERTY
+  OTHER
+}
+
+enum StagingStyle {
+  MODERN_LUXURY
+  SCANDINAVIAN
+  MINIMALIST
+  JAPANDI
+  CONTEMPORARY
+  MODERN_CLASSIC
+  INDUSTRIAL
+  TRADITIONAL
+  BOHEMIAN
+  COASTAL
+}
+
+enum ImageQuality {
+  STANDARD
+  HIGH
+  ULTRA
+}
+
+enum JobStatus {
+  UPLOADED
+  QUEUED
+  ANALYZING
+  GENERATING
+  VALIDATING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum CreditTransactionType {
+  GRANT
+  RESERVE
+  CAPTURE
+  RELEASE
+  ADJUSTMENT
+  REFUND
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+  TRIALING
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  CANCELED
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String?
+  createdAt   DateTime @default(now())
+  users       User[]
+}
+
+model User {
+  id                        String    @id @default(cuid())
+  email                     String    @unique
+  passwordHash              String
+  firstName                 String
+  lastName                  String
+  roleId                    String
+  role                      Role      @relation(fields: [roleId], references: [id])
+  emailVerifiedAt           DateTime?
+  emailVerificationHash     String?
+  emailVerificationExpires  DateTime?
+  passwordResetHash         String?
+  passwordResetExpires      DateTime?
+  deletedAt                 DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  refreshTokens       RefreshToken[]
+  projects            Project[]
+  uploadedImages      UploadedImage[]
+  generationJobs      GenerationJob[]
+  wallet              CreditWallet?
+  creditTransactions  CreditTransaction[]
+  subscription        UserSubscription?
+  payments            Payment[]
+  auditLogs           AuditLog[]         @relation("AuditActor")
+  settingsUpdated     AdminSetting[]     @relation("SettingsUpdated")
+
+  @@index([roleId])
+  @@index([deletedAt])
+}
+
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  familyId     String
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  userAgent    String?
+  ip           String?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  name        String
+  description String?
+  roomType    RoomType?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  images     UploadedImage[]
+  generations GenerationJob[]
+
+  @@index([userId, createdAt])
+  @@index([deletedAt])
+}
+
+model UploadedImage {
+  id                 String    @id @default(cuid())
+  projectId          String
+  project            Project   @relation(fields: [projectId], references: [id])
+  userId             String
+  user               User      @relation(fields: [userId], references: [id])
+  storageKey         String    @unique
+  originalName       String
+  mimeType           String
+  width              Int
+  height             Int
+  sizeBytes          Int
+  originalSizeBytes  Int
+  checksum           String
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+
+  generations GenerationJob[]
+
+  @@index([projectId])
+  @@index([userId, createdAt])
+  @@index([checksum])
+}
+
+model GenerationJob {
+  id                  String       @id @default(cuid())
+  userId              String
+  user                User         @relation(fields: [userId], references: [id])
+  projectId           String
+  project             Project      @relation(fields: [projectId], references: [id])
+  uploadedImageId     String
+  uploadedImage       UploadedImage @relation(fields: [uploadedImageId], references: [id])
+  status              JobStatus
+  roomType            RoomType
+  style               StagingStyle
+  quality             ImageQuality
+  customInstructions  String?      @db.VarChar(2000)
+  variationsCount     Int
+  idempotencyKey      String
+  creditCost          Int
+  creditsCaptured     Boolean      @default(false)
+  creditsReleased     Boolean      @default(false)
+  provider            String
+  model               String
+  errorMessage        String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  attempts            Int          @default(0)
+  deletedAt           DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  generatedImages    GeneratedImage[]
+  aiUsageLogs        AIUsageLog[]
+  creditTransactions CreditTransaction[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([projectId])
+  @@index([status, updatedAt])
+  @@index([deletedAt])
+}
+
+model GeneratedImage {
+  id             String        @id @default(cuid())
+  jobId          String
+  job            GenerationJob @relation(fields: [jobId], references: [id])
+  storageKey     String        @unique
+  mimeType       String
+  width          Int
+  height         Int
+  sizeBytes      Int
+  variationIndex Int
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@unique([jobId, variationIndex])
+  @@index([jobId])
+}
+
+model AIUsageLog {
+  id            String        @id @default(cuid())
+  jobId         String
+  job           GenerationJob @relation(fields: [jobId], references: [id])
+  userId        String
+  provider      String
+  model         String
+  inputTokens   Int?
+  outputTokens  Int?
+  imageCount    Int
+  latencyMs     Int
+  success       Boolean
+  errorMessage  String?
+  requestId     String?
+  createdAt     DateTime      @default(now())
+
+  @@index([jobId])
+  @@index([userId, createdAt])
+  @@index([provider, model])
+  @@index([success, createdAt])
+}
+
+model CreditWallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  balance   Int      @default(0)
+  reserved  Int      @default(0)
+  version   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions CreditTransaction[]
+}
+
+model CreditTransaction {
+  id              String                 @id @default(cuid())
+  walletId        String
+  wallet          CreditWallet           @relation(fields: [walletId], references: [id])
+  userId          String
+  user            User                   @relation(fields: [userId], references: [id])
+  type            CreditTransactionType
+  amount          Int
+  balanceAfter    Int
+  reservedAfter   Int
+  idempotencyKey  String                 @unique
+  jobId           String?
+  job             GenerationJob?         @relation(fields: [jobId], references: [id])
+  reason          String?
+  metadata        Json?
+  createdAt       DateTime               @default(now())
+
+  @@index([userId, createdAt])
+  @@index([walletId, createdAt])
+  @@index([jobId])
+  @@index([type])
+}
+
+model SubscriptionPlan {
+  id                        String         @id @default(cuid())
+  code                      String         @unique
+  name                      String
+  description               String
+  monthlyCredits            Int
+  maxImageSizeMb            Int
+  allowedQualities          ImageQuality[]
+  maxConcurrentGenerations  Int
+  maxVariations             Int
+  priceCents                Int
+  currency                  String         @default("USD")
+  active                    Boolean        @default(true)
+  sortOrder                 Int            @default(0)
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+
+  subscriptions UserSubscription[]
+
+  @@index([active, sortOrder])
+}
+
+model UserSubscription {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id])
+  planId             String
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  payments Payment[]
+
+  @@index([planId])
+  @@index([status])
+  @@index([currentPeriodEnd])
+}
+
+model Payment {
+  id                String         @id @default(cuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id])
+  subscriptionId    String?
+  subscription      UserSubscription? @relation(fields: [subscriptionId], references: [id])
+  amountCents       Int
+  currency          String         @default("USD")
+  status            PaymentStatus
+  provider          String?
+  providerPaymentId String?        @unique
+  metadata          Json?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([subscriptionId])
+}
+
+model AdminSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  updatedById String?
+  updatedBy   User?    @relation("SettingsUpdated", fields: [updatedById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

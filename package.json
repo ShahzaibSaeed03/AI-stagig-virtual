@@ -1,0 +1,39 @@
+{
+  "name": "virtual-staging",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@10.33.4",
+  "pnpm": {
+    "overrides": {
+      "react": "19.1.0",
+      "react-dom": "19.1.0"
+    },
+    "onlyBuiltDependencies": [
+      "@parcel/watcher",
+      "@prisma/client",
+      "@prisma/engines",
+      "bcrypt",
+      "esbuild",
+      "msgpackr-extract",
+      "prisma",
+      "sharp"
+    ]
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @vs/api dev",
+    "dev:admin": "pnpm --filter @vs/admin dev",
+    "dev:mobile": "pnpm --filter @vs/mobile start",
+    "build:api": "pnpm --filter @vs/api build",
+    "build:admin": "pnpm --filter @vs/admin build",
+    "start:api": "pnpm --filter @vs/api start",
+    "test": "pnpm --filter @vs/api test",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "prisma:migrate": "pnpm --filter @vs/api prisma:migrate",
+    "prisma:seed": "pnpm --filter @vs/api prisma:seed",
+    "db:up": "docker compose up -d postgres redis"
+  }
+}

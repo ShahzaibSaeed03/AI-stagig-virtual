@@ -1,0 +1,26 @@
+{
+  "id": "interaction-test",
+  "object": "interaction",
+  "status": "completed",
+  "model": "gemini-2.5-flash-image",
+  "steps": [
+    {
+      "type": "model_output",
+      "content": [
+        { "type": "text", "text": "Architecture preserved." },
+        {
+          "type": "image",
+          "mime_type": "image/jpeg",
+          "data": "aW5saW5lLWltYWdlLWJ5dGVz"
+        },
+        {
+          "type": "image",
+          "thought": true,
+          "mime_type": "image/jpeg",
+          "data": "dGhvdWdodA=="
+        }
+      ]
+    }
+  ],
+  "usage": { "total_input_tokens": 12, "total_output_tokens": 34 }
+}
